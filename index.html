@@ -9,18 +9,22 @@
 <meta name="apple-mobile-web-app-title" content="Пары">
 <meta name="theme-color" content="#7c3aed">
 <style>
-  :root { --bg:#f4f2f8; --card:#fff; --text:#17141c; --muted:#6c6776; --accent:#7c3aed; }
-  @media (prefers-color-scheme: dark) { :root { --bg:#141218; --card:#1f1c25; --text:#f0edf5; --muted:#9d97a8; --accent:#a78bfa; } }
+  :root { --bg:#f5f2fc; --card:#fff; --text:#1c1528; --muted:#6d6480; --accent:#7c3aed; --line:#e6ddf8; }
+  :root[data-theme=dark] { --bg:#0f0c16; --card:#1b1628; --text:#f2eefb; --muted:#a49bb8; --accent:#a78bfa; --line:#2e2545; }
+  :root[data-theme=violet] { --bg:#2a1152; --card:#3d1d73; --text:#fbf8ff; --muted:#cdbcf0; --accent:#d8b4fe; --line:#5b309f; }
   * { box-sizing:border-box; margin:0; }
   body { background:var(--bg); color:var(--text); font:16px/1.4 system-ui,sans-serif;
          padding:calc(20px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom)); }
   main { max-width:480px; margin:0 auto; }
   h1 { font-size:24px; }
   h2 { font-size:18px; margin:22px 0 8px; }
+  .themes button { font-size:14px; background:transparent; border:2px solid var(--line); }
+  .themes button.on { background:var(--line); color:var(--text); border-color:var(--accent); }
+  h1 { color:var(--accent); }
   nav { display:flex; gap:8px; margin:14px 0; }
   button { flex:1; min-height:44px; border:0; border-radius:12px; background:var(--card); color:var(--text); font:inherit; }
   button.on { background:var(--accent); color:var(--bg); font-weight:700; }
-  .card { background:var(--card); border-radius:14px; padding:12px 14px; margin-bottom:8px; border:2px solid transparent; }
+  .card { background:var(--card); border-radius:14px; padding:12px 14px; margin-bottom:8px; border:2px solid var(--line); }
   .card.now { border-color:var(--accent); }
   .muted, small { color:var(--muted); font-size:14px; }
   .place { color:var(--accent); font-size:14px; font-weight:600; }
@@ -38,10 +42,28 @@
   </nav>
   <div id="list"></div>
   <p class="muted" id="foot"></p>
+  <nav class="themes">
+    <button data-theme-btn="light">Светлая</button>
+    <button data-theme-btn="dark">Тёмная</button>
+    <button data-theme-btn="violet">Фиолетовая</button>
+  </nav>
 </main>
 <script>
 const NAMES = ["Понедельник","Вторник","Среда","Четверг","Пятница","Суббота","Воскресенье"];
 let data, tab = "today";
+const dark = matchMedia("(prefers-color-scheme: dark)");
+function theme(choice) {
+  if (choice) try { localStorage.setItem("theme", choice); } catch {}
+  let t = choice;
+  try { t = t || localStorage.getItem("theme"); } catch {}
+  t = t || (dark.matches ? "dark" : "light");
+  document.documentElement.dataset.theme = t;
+  document.querySelector('meta[name="theme-color"]').content = { light:"#f5f2fc", dark:"#0f0c16", violet:"#2a1152" }[t];
+  document.querySelectorAll("[data-theme-btn]").forEach(b => b.classList.toggle("on", b.dataset.themeBtn === t));
+}
+document.querySelectorAll("[data-theme-btn]").forEach(b => b.onclick = () => theme(b.dataset.themeBtn));
+dark.addEventListener("change", () => theme());
+theme();
 const list = document.getElementById("list");
 function el(tag, text, cls) {
   const e = document.createElement(tag);
@@ -91,7 +113,7 @@ function render() {
   if (!data) return;
   const today = now().date;
   list.replaceChildren();
-  document.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+  document.querySelectorAll("[data-tab]").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
   if (tab === "today") day(today, true);
   else if (tab === "tomorrow") day(shift(today, 1));
   else {
@@ -110,7 +132,7 @@ async function load() {
     render();
   } catch { document.getElementById("status").textContent = "Не удалось загрузить расписание"; }
 }
-document.querySelectorAll("button").forEach(b => b.onclick = () => { tab = b.dataset.tab; render(); });
+document.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { tab = b.dataset.tab; render(); });
 document.addEventListener("visibilitychange", () => document.hidden || load());
 setInterval(render, 30000);
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
