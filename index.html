@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Расписание 18 143-26</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="apple-mobile-web-app-title" content="Пары">
+<meta name="theme-color" content="#7c3aed">
+<style>
+  :root { --bg:#f4f2f8; --card:#fff; --text:#17141c; --muted:#6c6776; --accent:#7c3aed; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#141218; --card:#1f1c25; --text:#f0edf5; --muted:#9d97a8; --accent:#a78bfa; } }
+  * { box-sizing:border-box; margin:0; }
+  body { background:var(--bg); color:var(--text); font:16px/1.4 system-ui,sans-serif;
+         padding:calc(20px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom)); }
+  main { max-width:480px; margin:0 auto; }
+  h1 { font-size:24px; }
+  h2 { font-size:18px; margin:22px 0 8px; }
+  nav { display:flex; gap:8px; margin:14px 0; }
+  button { flex:1; min-height:44px; border:0; border-radius:12px; background:var(--card); color:var(--text); font:inherit; }
+  button.on { background:var(--accent); color:var(--bg); font-weight:700; }
+  .card { background:var(--card); border-radius:14px; padding:12px 14px; margin-bottom:8px; border:2px solid transparent; }
+  .card.now { border-color:var(--accent); }
+  .muted, small { color:var(--muted); font-size:14px; }
+  .place { color:var(--accent); font-size:14px; font-weight:600; }
+  a { color:var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>18 143-26</h1>
+  <p class="muted" id="status"></p>
+  <nav>
+    <button data-tab="today">Сегодня</button>
+    <button data-tab="tomorrow">Завтра</button>
+    <button data-tab="week">Неделя</button>
+  </nav>
+  <div id="list"></div>
+  <p class="muted" id="foot"></p>
+</main>
+<script>
+const NAMES = ["Понедельник","Вторник","Среда","Четверг","Пятница","Суббота","Воскресенье"];
+let data, tab = "today";
+const list = document.getElementById("list");
+function el(tag, text, cls) {
+  const e = document.createElement(tag);
+  e.textContent = text || ""; if (cls) e.className = cls;
+  return e;
+}
+function now() {                       // время по Петербургу
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone:"Europe/Moscow", year:"numeric",
+    month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit", hourCycle:"h23" })
+    .formatToParts(new Date()).map(x => [x.type, x.value]));
+  return { date: new Date(`${p.year}-${p.month}-${p.day}T12:00:00Z`), min: +p.hour * 60 + +p.minute };
+}
+const mins = t => +t.slice(0,2) * 60 + +t.slice(3);
+const shift = (d, n) => new Date(d.getTime() + n * 864e5);
+const weekday = d => (d.getUTCDay() + 6) % 7;
+const weekOf = d => data.weeks[shift(d, -weekday(d)).toISOString().slice(0,10)];
+function place(l) {
+  const s = (l.room + " " + l.subject).toLowerCase();
+  if (/у\.?\s?3/.test(s)) return "Учительская, 3";
+  if (/камен|к\/о/.test(s)) return "Каменноостровский";
+  if (/басков/.test(s)) return "Басков";
+  return "Учительская, 1/5";
+}
+function day(date, isToday) {
+  list.append(el("h2", NAMES[weekday(date)] + ", " + date.toLocaleDateString("ru-RU", { day:"numeric", month:"long", timeZone:"UTC" })));
+  const week = weekOf(date);
+  if (weekday(date) === 6) return list.append(el("div", "Выходной", "card"));
+  if (!week) return list.append(el("div", "Расписание на эту неделю ещё не загружено", "card"));
+  const lessons = week.days[weekday(date)];
+  if (!lessons.length) return list.append(el("div", "Пар нет", "card"));
+  const time = now().min;
+  const next = isToday && lessons.find(l => mins(l.end) > time);
+  for (const l of lessons) {
+    const c = el("div", "", "card");
+    c.append(el("small", l.start + " – " + l.end), el("br"), el("b", l.subject), el("br"),
+      el("small", [l.teacher, l.room && "каб. " + l.room].filter(Boolean).join(" · ")), el("div", place(l), "place"));
+    if (l === next) {
+      const going = time >= mins(l.start);
+      const left = going ? mins(l.end) - time : mins(l.start) - time;
+      c.classList.add("now");
+      c.append(el("b", (going ? "Идёт, до конца " : "До начала ") + (left >= 60 ? Math.floor(left/60) + " ч " : "") + left % 60 + " мин"));
+    }
+    list.append(c);
+  }
+}
+function render() {
+  if (!data) return;
+  const today = now().date;
+  list.replaceChildren();
+  document.querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.tab === tab));
+  if (tab === "today") day(today, true);
+  else if (tab === "tomorrow") day(shift(today, 1));
+  else {
+    const start = shift(today, weekday(today) === 6 ? 1 : -weekday(today));
+    for (let i = 0; i < 6; i++) day(shift(start, i), shift(start, i).getTime() === today.getTime());
+  }
+  const week = weekOf(tab === "tomorrow" ? shift(today, 1) : today);
+  const foot = document.getElementById("foot");
+  foot.replaceChildren();
+  if (week) { const a = el("a", "Оригинал PDF"); a.href = week.pdf; foot.append(a); }
+}
+async function load() {
+  try {
+    data = await (await fetch("schedule.json", { cache:"no-cache" })).json();
+    document.getElementById("status").textContent = "Расписание группы";
+    render();
+  } catch { document.getElementById("status").textContent = "Не удалось загрузить расписание"; }
+}
+document.querySelectorAll("button").forEach(b => b.onclick = () => { tab = b.dataset.tab; render(); });
+document.addEventListener("visibilitychange", () => document.hidden || load());
+setInterval(render, 30000);
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+load();
+</script>
+</body>
+</html>
